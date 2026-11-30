@@ -221,3 +221,31 @@ with a Greek beta never matched `Fuß`.
    two columns, so the phrase never appears contiguously in the extracted page text.
 
 The audit is repeatable and cheap. Run it before any content release: `scripts/audit-against-pdf.js` for the comparison, `pdf_page_index.py` to rebuild the page index.
+
+## 10. Two defects the text audit could not see
+
+The audit above compares stored strings against the book's page text. Both defects below
+pass that test because the strings do exist in the book, just in the wrong place, and one of
+them concerns a field the audit never checked.
+
+**The answer key is a default, not an answer.** Across all 1,578 questions,
+`Question.correctChoiceLabel` is `a` for 1,543 of them, which is 97.8 percent. Only 35
+questions carry any other value. The book prints no answer key of its own either: the final
+pages of the PDF are blank lined writing space. So the app has been grading almost every
+question against option A, whatever the right answer is. Any learner who answers correctly
+with B, C or D is marked wrong. This is the most serious content defect in the project and
+it is invisible to a string traceability check, because the option text is all correct.
+
+**Option D can be attached to the wrong question.** The book prints four options per
+question in two columns, A and B on one line and C and D on the next. A line based
+extraction can slip by one, so question N ends up holding question N-1's D option. Book page
+108 showed it exactly: question 2 asked what Anja packs, and its option D read "Ihr Kleid
+ist modern und rot", which is question 1's option D, while question 1 had no D at all. All
+six keys on that page were also wrong. The page is now repaired and its keys are set from
+the reading passage.
+
+`scripts/realign_options.py` compares stored options against the printed ones, anchoring on
+each question's own text instead of its numbering. It currently parses the pages whose
+option format it recognises, so its totals are a floor. The book uses at least three option
+formats, `A) text`, `A-text` and `a- text / b- text` on one line, and the parser needs to
+handle all three before the realignment can be called complete.
