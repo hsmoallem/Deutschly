@@ -18,6 +18,14 @@ export interface WordLookupResult {
   source?: string | null;
   notFromBook?: boolean;
   allMeanings?: string[];
+  variants?: {
+    article: string | null;
+    meaningAr: string | null;
+    pluralForm: string | null;
+    wordType: string | null;
+    exampleSentence: string | null;
+    pdfPageRef: number | null;
+  }[];
 }
 
 const WORD_TYPE_LABELS: Record<string, string> = {
@@ -235,6 +243,32 @@ export default function DoubleClickWordModal() {
                     "Wort (Word)"}
                 </p>
               </div>
+              {!isLoading && (lookupData?.variants?.length ?? 0) > 1 && (
+                <div className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl">
+                  <span className="text-xs font-semibold text-amber-800 dark:text-amber-300 block mb-1">
+                    Dieses Wort gibt es in mehreren Formen:
+                  </span>
+                  <ul className="space-y-1">
+                    {lookupData?.variants?.map((v, i) => (
+                      <li key={i} className="text-xs text-slate-700 dark:text-slate-200">
+                        {v.article && (
+                          <span
+                            className={`inline-block px-1.5 py-0.5 rounded mr-1 font-bold border ${
+                              articleColors[(v.article || "").toLowerCase()] ||
+                              "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {v.article.toUpperCase()}
+                          </span>
+                        )}
+                        <span className="font-arabic">{v.meaningAr || "(keine Bedeutung)"}</span>
+                        {v.pluralForm ? <span className="text-slate-400"> · Pl. …{v.pluralForm}</span> : null}
+                        {v.pdfPageRef ? <span className="text-slate-400"> · S. {v.pdfPageRef}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {lookupData?.exampleSentence && (
                 <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl text-xs text-slate-600 dark:text-slate-400">
                   <span className="font-semibold block mb-1">Beispiel (Example):</span>

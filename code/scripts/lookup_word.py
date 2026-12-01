@@ -212,15 +212,39 @@ def lookup(word, db_path="prisma/dev.db"):
     if os.path.exists(db_path):
         try:
             conn = sqlite3.connect(db_path)
-            row = conn.execute(
+            rows = conn.execute(
                 """
-                SELECT germanWord, baseForm, article, pluralForm, meaningAr, meaningEn, wordType, exampleSentence
+                SELECT germanWord, baseForm, article, pluralForm, meaningAr, meaningEn, wordType, exampleSentence, pdfPageRef
                 FROM VocabularyItem
                 WHERE LOWER(germanWord) = LOWER(?) OR LOWER(baseForm) = LOWER(?) OR LOWER(germanWord) LIKE ?
-                LIMIT 1
+                ORDER BY pdfPageRef
                 """,
                 (word_clean, lemma, f"%{lemma}%"),
-            ).fetchone()
+            ).fetchall()
+            row = rows[0] if rows else None
+            # A headword can exist as both a masculine and a feminine noun, as
+            # Bekannte does. Report every variant so the popup can show both
+            # instead of silently presenting the masculine one as the answer.
+            if rows:
+                seen = set()
+                variants = []
+                for r in rows:
+                    key = (r[2] or "").lower()
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    variants.append({
+                        "article": r[2],
+                        "meaningAr": r[4],
+                        "pluralForm": r[3],
+                        "wordType": r[6],
+                        "exampleSentence": r[7],
+                        "pdfPageRef": r[8],
+                    })
+                    if len(variants) >= 4:
+                        break
+                if len(variants) > 1:
+                    result["variants"] = variants
             if row and row[4]:
                 result["germanWord"] = row[0]
                 result["baseForm"] = row[1] or lemma
