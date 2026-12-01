@@ -13,7 +13,21 @@ export interface WordLookupResult {
   meaningEn: string | null;
   wordType: string | null;
   exampleSentence?: string | null;
+  // "book" when the meaning comes from the textbook's own word list,
+  // "ai" / "ai-cached" when it was translated because the book never listed it.
+  source?: string | null;
+  notFromBook?: boolean;
+  allMeanings?: string[];
 }
+
+const WORD_TYPE_LABELS: Record<string, string> = {
+  noun: "Substantiv (Noun)",
+  verb: "Verb",
+  adjective: "Adjektiv (Adjective)",
+  numeral: "Zahlwort (Number)",
+  adverb: "Adverb",
+  word: "Wort (Word)",
+};
 
 export default function DoubleClickWordModal() {
   const [isOpen, setIsOpen] = useState(false);
@@ -22,6 +36,7 @@ export default function DoubleClickWordModal() {
   const [activeTab, setActiveTab] = useState<"meaning" | "article">("meaning");
   const [isLoading, setIsLoading] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [alreadySaved, setAlreadySaved] = useState(false);
 
   useEffect(() => {
     const handleDoubleClick = async (e: MouseEvent) => {
@@ -41,14 +56,28 @@ export default function DoubleClickWordModal() {
 
       setSelectedWord(rawText);
       setIsSaved(false);
+      setAlreadySaved(false);
       setIsLoading(true);
       setIsOpen(true);
+      setLookupData(null);
 
       try {
         const res = await fetch(`/api/dictionary/lookup?word=${encodeURIComponent(rawText)}`);
         const data = await res.json();
         if (data.success) {
           setLookupData(data.lookup);
+          // Ask whether this word is already in the review list, so the button can
+          // say so immediately instead of after a wasted second click.
+          const base = data.lookup?.lemma || rawText;
+          fetch(`/api/vocabulary?type=saved&check=${encodeURIComponent(base)}`)
+            .then((r) => r.json())
+            .then((d) => {
+              if (d?.saved) {
+                setIsSaved(true);
+                setAlreadySaved(true);
+              }
+            })
+            .catch(() => {});
         }
       } catch (err) {
         console.error("Lookup failed:", err);
@@ -78,7 +107,13 @@ export default function DoubleClickWordModal() {
         }),
       });
       if (res.ok) {
+        const data = await res.json().catch(() => ({}));
         setIsSaved(true);
+        // The API answers with a message when the word was already there. Say so,
+        // rather than pretending a second save happened.
+        if (typeof data?.message === "string" && /already/i.test(data.message)) {
+          setAlreadySaved(true);
+        }
       }
     } catch (err) {
       console.error("Save vocabulary error:", err);
@@ -170,14 +205,34 @@ export default function DoubleClickWordModal() {
             <div className="space-y-3">
               <div>
                 <span className="text-xs text-slate-400 uppercase tracking-wider">Arabic Definition:</span>
-                <p className="text-lg font-arabic font-semibold text-slate-800 dark:text-slate-100 mt-1">
-                  {lookupData?.meaningAr || "الكلمة متوفرة في القاموس المدرسي"}
-                </p>
+                {isLoading ? (
+                  <p className="text-sm text-slate-400 mt-1">Suche läuft …</p>
+                ) : lookupData?.meaningAr ? (
+                  <p className="text-lg font-arabic font-semibold text-slate-800 dark:text-slate-100 mt-1">
+                    {lookupData.meaningAr}
+                  </p>
+                ) : (
+                  <p className="text-sm text-amber-700 dark:text-amber-400 mt-1">
+                    Dieses Wort steht nicht im Buchwortschatz, daher gibt es keine Buchbedeutung.
+                  </p>
+                )}
+                {!isLoading && lookupData?.notFromBook && (
+                  <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                    Maschinelle Übersetzung, nicht aus dem Buch · machine translation, not from the book
+                  </p>
+                )}
+                {!isLoading && (lookupData?.allMeanings?.length ?? 0) > 1 && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Weitere Bedeutungen: {lookupData?.allMeanings?.slice(1).join(" · ")}
+                  </p>
+                )}
               </div>
               <div>
                 <span className="text-xs text-slate-400 uppercase tracking-wider">Word Type:</span>
-                <p className="text-sm font-medium text-slate-700 dark:text-slate-300 capitalize">
-                  {lookupData?.wordType || "Substantiv / Wort"}
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  {WORD_TYPE_LABELS[(lookupData?.wordType || "word").toLowerCase()] ||
+                    lookupData?.wordType ||
+                    "Wort (Word)"}
                 </p>
               </div>
               {lookupData?.exampleSentence && (
@@ -233,7 +288,7 @@ export default function DoubleClickWordModal() {
               {isSaved ? (
                 <>
                   <Check className="w-4 h-4" />
-                  <span>Saved in Vocabulary</span>
+                  <span>{alreadySaved ? "Already in your vocabulary" : "Saved in Vocabulary"}</span>
                 </>
               ) : (
                 <>

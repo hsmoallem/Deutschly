@@ -15,6 +15,20 @@ export async function GET(req: NextRequest) {
       const user = await getCurrentUser();
       if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+      // Lightweight existence probe used by the dictionary popup, so the modal can
+      // say "already saved" when it opens rather than after a second click.
+      const check = searchParams.get("check");
+      if (check) {
+        const found = await prisma.userVocabulary.findFirst({
+          where: { userId: user.id, baseWord: check.toLowerCase() },
+        });
+        return NextResponse.json({
+          success: true,
+          saved: Boolean(found),
+          vocabulary: found,
+        });
+      }
+
       const vocab = await prisma.userVocabulary.findMany({
         where: { userId: user.id },
         orderBy: { createdAt: "desc" },
