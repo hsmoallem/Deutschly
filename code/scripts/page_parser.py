@@ -21,8 +21,12 @@ PDF = "/home/houssam/deutschly-source/source_textbook.pdf"
 # The book also numbers with an en dash or em dash: "7 –  Ein gutes neues Jahr".
 QNUM = re.compile(r"^\s*(\d{1,2})\s*[-\u2013\u2014.)]\s*(\S.*)$")
 # Option runs on one line: 'a-für   b-durch   c-bei   d-an'
-# An option label is a single letter a to d followed by a separator.
-OPT_INLINE = re.compile(r"(?<![A-Za-zÄÖÜäöüß])([a-dA-D])\s*[-.)]\s*")
+# The book also prints an en dash or em dash as the separator: 'b– Mechaniker'.
+OPT_INLINE = re.compile(r"(?<![A-Za-zÄÖÜäöüß])([a-dA-D])\s*[-\u2013\u2014.)]\s*")
+# Some pages bracket their labels ('a(mit der Familie'), but a lone bracket letter is
+# usually a page number or an Arabic fragment, so it is only trusted when it fires at
+# least twice on the same line.
+OPT_BRACKET = re.compile(r"(?<![A-Za-zÄÖÜäöüß])([a-dA-D])\s*\(\s*")
 # A bare numbered instruction line, e.g. '2-Wählen Sie...' that is not a question.
 INSTRUCTION = re.compile(r"^\s*W(ä|ae)hl|^\s*Lies|^\s*Schreib|^\s*Erg(ä|ae)nz|^\s*Bilde|^\s*Was passt", re.I)
 
@@ -36,6 +40,10 @@ def page_text(page):
 def split_options(line):
     """Split 'a-für   b-durch   c-bei   d-an' into {a: für, b: durch, ...}."""
     marks = list(OPT_INLINE.finditer(line))
+    if len(marks) < 2:
+        bracketed = list(OPT_BRACKET.finditer(line))
+        if len(bracketed) >= 2:
+            marks = bracketed
     if not marks:
         return {}
     out = {}
@@ -44,8 +52,18 @@ def split_options(line):
         end = marks[i + 1].start() if i + 1 < len(marks) else len(line)
         text = line[start:end].strip(" .\t")
         label = m.group(1).lower()
-        if text and label not in out:
-            out[label] = text
+        if not text:
+            continue
+        if label in out:
+            # The book sometimes prints the same label twice, e.g. 'c-wirst  c-werden'.
+            # Keep the text by moving it to the next unused label.
+            for spare in "abcd":
+                if spare not in out:
+                    label = spare
+                    break
+            else:
+                continue
+        out[label] = text
     return out
 
 

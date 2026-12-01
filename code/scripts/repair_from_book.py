@@ -45,7 +45,7 @@ def main():
     conn = sqlite3.connect(DB)
     cur = conn.cursor()
 
-    added = fixed_opts = 0
+    added = fixed_opts = inserted_labels = 0
     skipped = []
     apply_pages = 0
 
@@ -88,8 +88,17 @@ def main():
                 book_text = tidy(book_text)
                 if not book_text:
                     continue
-                cur.execute("UPDATE Choice SET choiceText=? WHERE questionId=? AND LOWER(choiceLabel)=?",
-                            (book_text, qid, label.lower()))
+                existing = cur.execute(
+                    "SELECT id FROM Choice WHERE questionId=? AND LOWER(choiceLabel)=?",
+                    (qid, label.lower())).fetchone()
+                if existing:
+                    cur.execute("UPDATE Choice SET choiceText=? WHERE id=?", (book_text, existing[0]))
+                else:
+                    # The option was swallowed by its neighbour and has no row at all.
+                    cur.execute(
+                        "INSERT INTO Choice (id, questionId, choiceLabel, choiceText) VALUES (?,?,?,?)",
+                        (f"{qid}-{label.lower()}", qid, label.lower(), book_text))
+                    inserted_labels += 1
             fixed_opts += 1
 
         # ---- insert missing questions ----
@@ -137,6 +146,7 @@ def main():
     print(f"  pages touched        : {apply_pages}")
     print(f"  questions restored   : {added}")
     print(f"  option sets corrected: {fixed_opts}")
+    print(f"  options recreated   : {inserted_labels}")
     if skipped:
         print(f"  skipped rows         : {len(skipped)}")
         for page, why in skipped[:12]:
